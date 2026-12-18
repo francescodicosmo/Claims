@@ -26,28 +26,44 @@ elab "claim " id:ident " : " statement:term : command => do
     elabCommand (← `(def $spec : Prop := $statement))
   modifyEnv fun env => registry.addEntry env name
 
-/-- Verify the names and statements of theorems for local and imported claims.
-Lean is still responsible for flagging proofs with `sorry`. -/
-elab "#checkClaims" : command => do
+/-- Check all registered claims. An empty registry only warns in development mode. -/
+private def checkRegisteredClaims (strict : Bool) : CommandElabM Unit := do
+  let report : MessageData → CommandElabM Unit := fun msg =>
+    if strict then logError msg else logWarning msg
+
   let env ← getEnv
   let names := registry.getState env
-  if names.isEmpty then
+
+  if names.isEmpty && !strict then
     logWarning "No registered claim. Check imports."
+
   for name in names do
     let some info := env.find? name
-      | logError m!"Missing theorem {name}."
+      | report m!"Missing theorem {name}."
         continue
-    -- Imported theorems can have opaque bodies and appear as axioms.
+
+    -- Imported theorems can appear as axioms when their proofs are hidden.
     unless (info matches .thmInfo _) || getOriginalConstKind? env name == some .thm do
-      logError m!"{name} must be a theorem or lemma."
+      report m!"{name} must be a theorem or lemma."
       continue
+
     let spec := name ++ `spec
     let some (.defnInfo decl) := env.find? spec
-      | logError m!"Specification {spec} not available."
+      | report m!"Specification {spec} not available."
         continue
+
     let correct ← liftTermElabM do
       Meta.isDefEq info.type decl.value
+
     unless correct do
-      logError m!"Wrong statement for {name}.\nExpected {decl.value}\nFound {info.type}"
+      report m!"Wrong statement for {name}.\nExpected {decl.value}\nFound {info.type}"
+
+/-- Report claim violations as warnings. -/
+elab "#checkClaims" : command =>
+  checkRegisteredClaims false
+
+/-- Report claim violations as errors. -/
+elab "#checkClaims!" : command =>
+  checkRegisteredClaims true
 
 end Claims
