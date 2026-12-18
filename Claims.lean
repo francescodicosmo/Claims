@@ -20,7 +20,7 @@ elab "claim " id:ident " : " statement:term : command => do
 
 /-- Verify the names and statements of theorems for local and imported claims.
 Lean is still responsible for flagging proofs with `sorry`. -/
-elab "#check_claims" : command => do
+elab "#checkClaims" : command => do
   let env ← getEnv
   let names := registry.getState env
   if names.isEmpty then
